@@ -14,6 +14,8 @@ public class Main {
     private static final List<Loan> loans = new ArrayList<>();
     private static final List<Reservation> reservations = new ArrayList<>();
 
+    private static final LendingService desk = new LendingService(items, people, loans, reservations);
+
     public static void main(String[] args) {
 
         // Add sample equipment and people for demonstration.
@@ -163,36 +165,13 @@ public class Main {
         System.out.print("Person ID: ");
         String personId = scan.nextLine();
 
-        // Look up both objects using their IDs.
-        Item item = findItem(itemId);
-        Person person = findPerson(personId);
-
-        if (item == null) {
-            throw new IllegalArgumentException("Equipment not found");
-        }
-
-        if (person == null) {
-            throw new IllegalArgumentException("Person not found");
-        }
-
         System.out.print("Loan date (YYYY-MM-DD): ");
         LocalDate loanDate = LocalDate.parse(scan.nextLine());
 
         System.out.print("Due date (YYYY-MM-DD): ");
         LocalDate dueDate = LocalDate.parse(scan.nextLine());
 
-        // Loan constructor validates dates and availability.
-        Loan loan = new Loan(item, person, loanDate, dueDate);
-
-        loans.add(loan);
-
-        // If the person had an active reservation for this item,
-        // mark it fulfilled after creating the loan.
-        Reservation reservation = findActiveReservation(item, person);
-
-        if (reservation != null) {
-            reservation.fulfill(loan);
-        }
+        Loan loan = desk.checkOut(itemId, personId, loanDate, dueDate);
 
         System.out.println("Loan created successfully.");
         System.out.println(loan);
@@ -203,19 +182,10 @@ public class Main {
         System.out.print("Equipment ID: ");
         String itemId = scan.nextLine();
 
-        // Find an active loan for this item.
-        Loan loan = findActiveLoan(itemId);
-
-        if (loan == null) {
-            throw new IllegalArgumentException(
-                    "No active loan found for this equipment");
-        }
-
         System.out.print("Return date (YYYY-MM-DD): ");
         LocalDate returnDate = LocalDate.parse(scan.nextLine());
 
-        // The Loan method validates the return date and changes item status.
-        loan.returnLoan(returnDate);
+        desk.returnItem(itemId, returnDate);
 
         System.out.println("Equipment returned successfully.");
     }
@@ -228,32 +198,17 @@ public class Main {
         System.out.print("Person ID: ");
         String personId = scan.nextLine();
 
-        Item item = findItem(itemId);
-        Person person = findPerson(personId);
+    System.out.print("Reservation date (YYYY-MM-DD): ");
+    LocalDate reservationDate = LocalDate.parse(scan.nextLine());
 
-        if (item == null) {
-            throw new IllegalArgumentException("Equipment not found");
-        }
+    System.out.print("Expiration date (YYYY-MM-DD): ");
+    LocalDate expirationDate = LocalDate.parse(scan.nextLine());
 
-        if (person == null) {
-            throw new IllegalArgumentException("Person not found");
-        }
+    Reservation reservation = desk.reserve(itemId, personId, reservationDate, expirationDate);
 
-        System.out.print("Reservation date (YYYY-MM-DD): ");
-        LocalDate reservationDate = LocalDate.parse(scan.nextLine());
-
-        System.out.print("Expiration date (YYYY-MM-DD): ");
-        LocalDate expirationDate = LocalDate.parse(scan.nextLine());
-
-        // Reservation constructor validates dates and item availability.
-        Reservation reservation = new Reservation(
-                item, person, reservationDate, expirationDate);
-
-        reservations.add(reservation);
-
-        System.out.println("Reservation created successfully.");
-        System.out.println(reservation);
-    }
+    System.out.println("Reservation created successfully.");
+    System.out.println(reservation);
+}
 
     // Cancels a reservation using the equipment and person IDs.
     private static void cancelReservation() {
@@ -313,21 +268,17 @@ public class Main {
 
     // Shows loans that are overdue as of today's date.
     private static void viewOverdueLoans() {
-        LocalDate today = LocalDate.now();
-
         System.out.println("\n--- Overdue Loans ---");
 
-        boolean found = false;
+        List<Loan> overdue = desk.overdueLoans(LocalDate.now());
 
-        for (Loan loan : loans) {
-            if (loan.isOverdue(today)) {
-                System.out.println(loan);
-                found = true;
-            }
+        if (overdue.isEmpty()) {
+            System.out.println("No overdue loans.");
+            return;
         }
 
-        if (!found) {
-            System.out.println("No overdue loans.");
+        for (Loan loan : overdue) {
+            System.out.println(loan);
         }
     }
 
