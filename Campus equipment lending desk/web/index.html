@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Campus equipment lending desk</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="eyebrow">CSSD2101 term project</p>
+      <h1>Campus equipment lending desk</h1>
+      <p class="sub">Track cameras, microphones, and kits as members reserve, borrow, renew, and return them.</p>
+    </div>
+    <div class="clock">
+      <span class="label">Desk date</span>
+      <strong id="today">-</strong>
+      <div class="btns">
+        <button class="ghost" data-days="1">+1 day</button>
+        <button class="ghost" data-days="7">+7 days</button>
+      </div>
+      <small>Demo only: moves the desk clock forward so overdue loans can be shown.</small>
+    </div>
+  </header>
+
+  <ol class="steps" aria-label="Workflow">
+    <li><span>1</span> Available</li>
+    <li><span>2</span> Reserved</li>
+    <li><span>3</span> On loan</li>
+    <li><span>4</span> Returned or overdue</li>
+  </ol>
+
+  <main class="layout">
+    <section>
+      <h2>Equipment</h2>
+      <div id="assets" class="grid"></div>
+    </section>
+
+    <aside>
+      <form id="member-form" class="panel">
+        <h2>Register member</h2>
+        <label>ID <input name="id" placeholder="e.g. sam" required maxlength="30"></label>
+        <label>Name <input name="name" placeholder="e.g. Sam" required maxlength="60"></label>
+        <button type="submit">Add member</button>
+      </form>
+
+      <form id="asset-form" class="panel">
+        <h2>Register equipment</h2>
+        <label>ID <input name="id" placeholder="e.g. TRI-1" required maxlength="30"></label>
+        <label>Name <input name="name" placeholder="e.g. Tripod" required maxlength="60"></label>
+        <label>Loan policy
+          <select name="policy">
+            <option value="regular">Regular (14 days, 2 renewals)</option>
+            <option value="short-term">Short-term (3 days, no renewals)</option>
+          </select>
+        </label>
+        <button type="submit">Add equipment</button>
+      </form>
+    </aside>
+  </main>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
