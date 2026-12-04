@@ -12,6 +12,7 @@
       <p class="eyebrow">CSSD2101 term project</p>
       <h1>Campus equipment lending desk</h1>
       <p class="sub">Track cameras, microphones, and kits as members reserve, borrow, renew, and return them.</p>
+      <p class="demo-note">Browser demo of the lending rules. Data is stored in this browser only. The full application is the Java program in the repository.</p>
     </div>
     <div class="clock">
       <span class="label">Desk date</span>
@@ -20,7 +21,10 @@
         <button class="ghost" data-days="1">+1 day</button>
         <button class="ghost" data-days="7">+7 days</button>
       </div>
-      <small>Demo only: moves the desk clock forward so overdue loans can be shown.</small>
+      <label class="inline">Loan length (days)
+        <input id="days" type="number" min="1" max="60" value="14">
+      </label>
+      <button class="ghost" id="reset">Reset demo data</button>
     </div>
   </header>
 
@@ -34,27 +38,26 @@
   <main class="layout">
     <section>
       <h2>Equipment</h2>
-      <div id="assets" class="grid"></div>
+      <div id="items" class="grid"></div>
+      <h2 class="spaced">Loan records</h2>
+      <div id="loans" class="table-wrap"></div>
+      <h2 class="spaced">Reservation records</h2>
+      <div id="reservations" class="table-wrap"></div>
     </section>
 
     <aside>
-      <form id="member-form" class="panel">
-        <h2>Register member</h2>
-        <label>ID <input name="id" placeholder="e.g. sam" required maxlength="30"></label>
-        <label>Name <input name="name" placeholder="e.g. Sam" required maxlength="60"></label>
-        <button type="submit">Add member</button>
+      <form id="person-form" class="panel">
+        <h2>Register person</h2>
+        <label>ID <input name="id" placeholder="e.g. S003" required maxlength="30"></label>
+        <label>Name <input name="name" placeholder="e.g. Sam Chen" required maxlength="60"></label>
+        <button type="submit">Add person</button>
       </form>
 
-      <form id="asset-form" class="panel">
-        <h2>Register equipment</h2>
-        <label>ID <input name="id" placeholder="e.g. TRI-1" required maxlength="30"></label>
+      <form id="item-form" class="panel">
+        <h2>Add equipment</h2>
+        <label>ID <input name="id" placeholder="e.g. E004" required maxlength="30"></label>
         <label>Name <input name="name" placeholder="e.g. Tripod" required maxlength="60"></label>
-        <label>Loan policy
-          <select name="policy">
-            <option value="regular">Regular (14 days, 2 renewals)</option>
-            <option value="short-term">Short-term (3 days, no renewals)</option>
-          </select>
-        </label>
+        <label>Description <input name="description" placeholder="optional" maxlength="120"></label>
         <button type="submit">Add equipment</button>
       </form>
     </aside>
