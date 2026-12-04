@@ -173,4 +173,81 @@ function card(item) {
   if (item.status !== "ON_LOAN") actions.append(select);
   if (item.status === "AVAILABLE") {
     actions.append(
-      el("button", { class: "ghost",
+      el("button", { class: "ghost", onclick: withPerson(reserve, "Reserved " + item.name) }, "Reserve"),
+      el("button", { onclick: withPerson((i, p) => checkOut(i, p, Number($("#days").value)), "Checked out " + item.name) }, "Check out"));
+  } else if (item.status === "RESERVED") {
+    actions.append(
+      el("button", { onclick: withPerson((i, p) => checkOut(i, p, Number($("#days").value)), "Checked out " + item.name) }, "Check out"),
+      el("button", { class: "ghost", onclick: () => act(() => cancelReservation(item), "Reservation cancelled") }, "Cancel reservation"));
+  } else {
+    actions.append(el("button", { onclick: () => act(() => returnItem(item), "Returned " + item.name) }, "Return"));
+  }
+
+  const details = [];
+  if (loan) details.push(el("p", { class: "meta" }, "Borrowed by " + nameOf(loan.personId) + " · due " + loan.dueDate));
+  if (item.reservedFor) details.push(el("p", { class: "meta" }, "Reserved for " + nameOf(item.reservedFor)));
+
+  return el("article", { class: "card" + (overdue ? " is-overdue" : "") },
+    el("div", { class: "row" },
+      el("div", {}, el("h3", {}, item.name),
+        el("p", { class: "meta" }, item.id + (item.description ? " · " + item.description : ""))),
+      el("span", { class: "badge " + kind }, label)),
+    ...details, actions);
+}
+
+function table(headers, rows, emptyText) {
+  if (!rows.length) return el("p", { class: "empty" }, emptyText);
+  return el("table", {},
+    el("thead", {}, el("tr", {}, ...headers.map((h) => el("th", {}, h)))),
+    el("tbody", {}, ...rows.map((r) => el("tr", {}, ...r.map((c) => el("td", {}, c))))));
+}
+
+function render() {
+  $("#today").textContent = state.today;
+  $("#items").replaceChildren(...(state.items.length
+    ? state.items.map(card)
+    : [el("p", { class: "empty" }, "No equipment registered.")]));
+
+  $("#loans").replaceChildren(table(
+    ["Equipment", "Borrower", "Loaned", "Due", "Status"],
+    state.loans.map((l) => [
+      (findItem(l.itemId) || { name: l.itemId }).name, nameOf(l.personId), l.loanDate, l.dueDate,
+      l.returnedDate ? "Returned " + l.returnedDate : isOverdue(l) ? "Overdue" : "Active",
+    ]),
+    "No loans recorded."));
+
+  $("#reservations").replaceChildren(table(
+    ["Equipment", "Person", "Reserved", "Expires", "Status"],
+    state.reservations.map((r) => [
+      (findItem(r.itemId) || { name: r.itemId }).name, nameOf(r.personId), r.date, r.expires, r.status,
+    ]),
+    "No reservations recorded."));
+}
+
+function wireForm(selector, fn, message) {
+  const form = $(selector);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (act(() => fn(Object.fromEntries(new FormData(form))), message)) form.reset();
+  });
+}
+
+wireForm("#person-form", addPerson, "Person registered");
+wireForm("#item-form", addItem, "Equipment added");
+
+document.querySelectorAll("[data-days]").forEach((button) =>
+  button.addEventListener("click", () =>
+    act(() => { state.today = addDays(state.today, Number(button.dataset.days)); },
+        "Moved forward " + button.dataset.days + " day(s)")));
+
+$("#reset").addEventListener("click", () => {
+  if (confirm("Reset all demo data?")) {
+    state = sample();
+    chosen.clear();
+    save();
+    render();
+    toast("Demo data reset");
+  }
+});
+
+render();
