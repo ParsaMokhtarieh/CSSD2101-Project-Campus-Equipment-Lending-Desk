@@ -1,6 +1,7 @@
 import java.io.*;
 import java.nio.file.*;
 import java.util.List;
+import java.time.LocalDate;
 
 public class LendingStorage {
     private static final String DATA_FILE = "lending_data.txt";
@@ -58,7 +59,67 @@ public class LendingStorage {
         }
     }
 
+    /**
+     * Loads system data from disk into the application lists.
+     */
+    public static void loadData(List<Item> items, List<Person> people,
+                                List<Loan> loans, List<Reservation> reservations) throws IOException {
+        Path path = Paths.get(DATA_FILE);
+        if (!Files.exists(path)) {
+            return; // No save file found yet, keep defaults
+        }
+
+        List<String> lines = Files.readAllLines(path);
+        items.clear();
+        people.clear();
+        loans.clear();
+        reservations.clear();
+
+        for (String line : lines) {
+            line = line.strip();
+            if (line.isEmpty() || line.startsWith("#")) continue;
+
+            String[] parts = line.split(",", -1);
+            if (parts.length == 0) continue;
+
+            switch (parts[0]) {
+                case "ITEM" -> items.add(new Item(parts[1], unescape(parts[2]), unescape(parts[3])));
+                case "PERSON" -> people.add(new Person(parts[1], unescape(parts[2])));
+                case "LOAN" -> {
+                    Item item = findItemById(items, parts[1]);
+                    Person borrower = findPersonById(people, parts[2]);
+                    if (item != null && borrower != null) {
+                        Loan loan = new Loan(item, borrower, LocalDate.parse(parts[3]), LocalDate.parse(parts[4]));
+                        if (!parts[5].equals("null")) {
+                            loan.returnLoan(LocalDate.parse(parts[5]));
+                        }
+                        loans.add(loan);
+                    }
+                }
+                case "RESERVATION" -> {
+                    Item item = findItemById(items, parts[1]);
+                    Person person = findPersonById(people, parts[2]);
+                    if (item != null && person != null) {
+                        reservations.add(new Reservation(item, person, LocalDate.parse(parts[3]), LocalDate.parse(parts[4])));
+                    }
+                }
+            }
+        }
+    }
+
+    private static Item findItemById(List<Item> items, String id) {
+        return items.stream().filter(i -> i.getId().equals(id)).findFirst().orElse(null);
+    }
+
+    private static Person findPersonById(List<Person> people, String id) {
+        return people.stream().filter(p -> p.getId().equals(id)).findFirst().orElse(null);
+    }
+
     private static String escape(String text) {
         return text == null ? "" : text.replace(",", "\\,");
+    }
+
+    private static String unescape(String text) {
+        return text == null ? "" : text.replace("\\,", ",");
     }
 }
