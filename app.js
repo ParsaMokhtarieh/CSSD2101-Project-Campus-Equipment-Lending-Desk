@@ -1,9 +1,114 @@
 "use strict";
 
+const KEY = "lending-desk-demo-v1";
 const $ = (selector) => document.querySelector(selector);
-const chosen = new Map();            // assetId -> member id picked in that card's dropdown
-let state = { today: "", assets: [], members: [] };
+const chosen = new Map();
 let toastTimer;
+
+function isoToday() { return new Date().toLocaleDateString("en-CA"); }
+
+function addDays(iso, days) {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function sample() {
+  return {
+    today: isoToday(),
+    items: [
+      { id: "E001", name: "Laptop", description: "Dell student laptop", status: "AVAILABLE", reservedFor: null },
+      { id: "E002", name: "Calculator", description: "Scientific calculator", status: "AVAILABLE", reservedFor: null },
+      { id: "E003", name: "Camera", description: "Digital photography camera", status: "AVAILABLE", reservedFor: null },
+    ],
+    people: [{ id: "S001", name: "Alex Smith" }, { id: "S002", name: "Jordan Lee" }],
+    loans: [],
+    reservations: [],
+  };
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (err) { /* storage unavailable: fall back to sample data */ }
+  return sample();
+}
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (err) { /* ignore */ }
+}
+
+let state = load();
+
+const findItem = (id) => state.items.find((i) => i.id === id);
+const nameOf = (id) => (state.people.find((p) => p.id === id) || { name: id }).name;
+const activeLoan = (item) => state.loans.find((l) => l.itemId === item.id && !l.returnedDate);
+const activeReservation = (item) => state.reservations.find((r) => r.itemId === item.id && r.status === "ACTIVE");
+const isOverdue = (loan) => !loan.returnedDate && state.today > loan.dueDate;
+
+function reserve(item, personId) {
+  if (item.status !== "AVAILABLE") {
+    const loan = activeLoan(item);
+    if (loan && loan.personId === personId) throw new Error("This person already has the item on loan.");
+    if (item.reservedFor === personId) throw new Error("This person has already reserved the item.");
+    throw new Error("Item is not available for reservation.");
+  }
+  item.status = "RESERVED";
+  item.reservedFor = personId;
+  state.reservations.push({
+    itemId: item.id, personId, date: state.today, expires: addDays(state.today, 7), status: "ACTIVE",
+  });
+}
+
+function checkOut(item, personId, days) {
+  if (!Number.isInteger(days) || days < 1 || days > 60) throw new Error("Loan length must be 1 to 60 days.");
+  if (item.status === "ON_LOAN") throw new Error("Item is already borrowed.");
+  if (item.status === "RESERVED" && item.reservedFor !== personId) throw new Error("Item is reserved for another person.");
+  const reservation = activeReservation(item);
+  if (reservation && (state.today < reservation.date || state.today > reservation.expires)) {
+    throw new Error("The reservation has expired. Cancel it first.");
+  }
+  state.loans.push({
+    itemId: item.id, personId, loanDate: state.today, dueDate: addDays(state.today, days), returnedDate: null,
+  });
+  item.status = "ON_LOAN";
+  item.reservedFor = null;
+  if (reservation) reservation.status = "FULFILLED";
+}
+
+function returnItem(item) {
+  const loan = activeLoan(item);
+  if (!loan) throw new Error("Item is not currently on loan.");
+  loan.returnedDate = state.today;
+  item.status = "AVAILABLE";
+}
+
+function cancelReservation(item) {
+  const reservation = activeReservation(item);
+  if (!reservation) throw new Error("Item is not currently reserved.");
+  reservation.status = "CANCELLED";
+  item.status = "AVAILABLE";
+  item.reservedFor = null;
+}
+
+function addPerson({ id, name }) {
+  id = (id || "").trim();
+  name = (name || "").trim();
+  if (!id) throw new Error("Person ID cannot be blank.");
+  if (!name) throw new Error("Person name cannot be blank.");
+  if (state.people.some((p) => p.id.toLowerCase() === id.toLowerCase())) throw new Error("Person ID already exists");
+  state.people.push({ id, name });
+}
+
+function addItem({ id, name, description }) {
+  id = (id || "").trim();
+  name = (name || "").trim();
+  if (!id) throw new Error("Item ID cannot be blank.");
+  if (!name) throw new Error("Item name cannot be blank.");
+  if (state.items.some((i) => i.id.toLowerCase() === id.toLowerCase())) throw new Error("Equipment ID already exists");
+  state.items.push({ id, name, description: (description || "").trim(), status: "AVAILABLE", reservedFor: null });
+}
 
 function toast(message, isError) {
   const box = $("#toast");
@@ -13,7 +118,19 @@ function toast(message, isError) {
   toastTimer = setTimeout(() => { box.className = ""; }, 3500);
 }
 
-/** Build a DOM element. Text is always added as text nodes, never as HTML, so user input cannot inject markup. */
+function act(fn, message) {
+  try {
+    fn();
+    save();
+    render();
+    if (message) toast(message);
+    return true;
+  } catch (err) {
+    toast(err.message, true);
+    return false;
+  }
+}
+
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
@@ -25,99 +142,35 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-/** Call the Java server. On success the server returns the whole new state, which we render. */
-async function call(path, data, successMessage) {
-  try {
-    const response = await fetch(path, data ? { method: "POST", body: new URLSearchParams(data) } : undefined);
-    const body = await response.json();
-    if (!response.ok) {
-      toast(body.error || "Request failed", true);
-      return false;
-    }
-    state = body;
-    render();
-    if (successMessage) toast(successMessage);
-    return true;
-  } catch (err) {
-    toast("Cannot reach the server", true);
-    return false;
-  }
-}
-
-const nameOf = (id) => (state.members.find((m) => m.id === id) || { name: id }).name;
-
-function memberSelect(asset) {
+function personSelect(item) {
   const select = el("select", {
-    "aria-label": "Member for " + asset.name,
-    onchange: (e) => chosen.set(asset.id, e.target.value),
+    "aria-label": "Person for " + item.name,
+    onchange: (e) => chosen.set(item.id, e.target.value),
   });
-  select.append(el("option", { value: "" }, "Choose member…"));
-  for (const m of state.members) {
-    const option = el("option", { value: m.id }, m.name);
-    option.selected = chosen.get(asset.id) === m.id;
+  select.append(el("option", { value: "" }, "Choose person…"));
+  for (const p of state.people) {
+    const option = el("option", { value: p.id }, p.name);
+    option.selected = chosen.get(item.id) === p.id;
     select.append(option);
   }
   return select;
 }
 
-function card(asset) {
-  const kind = asset.status === "ON_LOAN" ? (asset.overdue ? "overdue" : "loan")
-             : asset.status === "RESERVED" ? "reserved" : "available";
+function card(item) {
+  const loan = activeLoan(item);
+  const overdue = loan && isOverdue(loan);
+  const kind = item.status === "ON_LOAN" ? (overdue ? "overdue" : "loan")
+             : item.status === "RESERVED" ? "reserved" : "available";
   const label = { available: "Available", reserved: "Reserved", loan: "On loan", overdue: "Overdue" }[kind];
-  const select = memberSelect(asset);
+  const select = personSelect(item);
 
-  const needMember = (path, message) => () => {
-    if (!select.value) return toast("Choose a member first", true);
-    call(path, { asset: asset.id, member: select.value }, message);
+  const withPerson = (fn, message) => () => {
+    if (!select.value) return toast("Choose a person first", true);
+    act(() => fn(item, select.value), message);
   };
 
-  const actions = el("div", { class: "actions" }, select,
-    el("button", { class: "ghost", onclick: needMember("/api/reserve", "Reserved " + asset.name) }, "Reserve"));
-  if (asset.status === "ON_LOAN") {
+  const actions = el("div", { class: "actions" });
+  if (item.status !== "ON_LOAN") actions.append(select);
+  if (item.status === "AVAILABLE") {
     actions.append(
-      el("button", { class: "ghost", onclick: () => call("/api/renew", { asset: asset.id }, "Renewed " + asset.name) }, "Renew"),
-      el("button", { onclick: () => call("/api/return", { asset: asset.id }, "Returned " + asset.name) }, "Return"));
-  } else {
-    actions.append(el("button", { onclick: needMember("/api/checkout", "Checked out " + asset.name) }, "Check out"));
-  }
-
-  const details = [];
-  if (asset.holder) {
-    details.push(el("p", { class: "meta" },
-      "Borrowed by " + nameOf(asset.holder) + " · due " + asset.dueOn +
-      (asset.renewals ? " · renewed " + asset.renewals + "×" : "")));
-  }
-  if (asset.queue.length) {
-    details.push(el("div", { class: "queue" }, "Waiting:",
-      ...asset.queue.map((id, i) => el("span", { class: "chip" }, (i + 1) + ". " + nameOf(id)))));
-  }
-
-  return el("article", { class: "card" + (asset.overdue ? " is-overdue" : "") },
-    el("div", { class: "row" },
-      el("div", {}, el("h3", {}, asset.name), el("p", { class: "meta" }, asset.id + " · " + asset.policy + " policy")),
-      el("span", { class: "badge " + kind }, label)),
-    ...details, actions);
-}
-
-function render() {
-  $("#today").textContent = state.today;
-  const grid = $("#assets");
-  grid.replaceChildren(...(state.assets.length
-    ? state.assets.map(card)
-    : [el("p", { class: "empty" }, "No equipment registered yet.")]));
-}
-
-function wireForm(selector, path, message) {
-  const form = $(selector);
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (await call(path, Object.fromEntries(new FormData(form)), message)) form.reset();
-  });
-}
-
-wireForm("#member-form", "/api/members", "Member added");
-wireForm("#asset-form", "/api/assets", "Equipment added");
-document.querySelectorAll("[data-days]").forEach((button) =>
-  button.addEventListener("click", () => call("/api/advance", { days: button.dataset.days }, "Moved forward " + button.dataset.days + " day(s)")));
-
-call("/api/state");
+      el("button", { class: "ghost",
