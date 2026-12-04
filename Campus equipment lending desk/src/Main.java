@@ -43,6 +43,7 @@ public class Main {
                     case "9" -> viewLoans();
                     case "10" -> viewReservations();
                     case "11" -> viewOverdueLoans();
+                    case "12" -> saveSystemData();
                     case "0" -> running = false;
                     default -> System.out.println("Invalid choice.");
                 }
@@ -69,6 +70,7 @@ public class Main {
         System.out.println("9. View loans");
         System.out.println("10. View reservations");
         System.out.println("11. View overdue loans");
+        System.out.println("12. Save data to file");
         System.out.println("0. Exit");
         System.out.print("Enter choice: ");
     }
@@ -330,5 +332,16 @@ public class Main {
         }
 
         return null;
+    }
+
+    
+    // Saves all system data to 'lending_data.txt' and handles any file write errors
+    private static void saveSystemData() {
+        try {
+            LendingStorage.saveData(items, people, loans, reservations);
+            System.out.println("Success: Data saved securely to 'lending_data.txt'.");
+        } catch (Exception e) {
+            System.out.println("Error saving data: " + e.getMessage());
+        }
     }
 }
