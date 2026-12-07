@@ -89,8 +89,7 @@ public class Reservation {
      * @throws IllegalArgumentException if any argument is null, or expirationDate is before reservationDate
      * @return the restored reservation
      */
-    static Reservation restore(Item item, Person person, LocalDate reservationDate,
-                               LocalDate expirationDate, Status status) {
+    static Reservation restore(Item item, Person person, LocalDate reservationDate, LocalDate expirationDate, Status status) {
         return new Reservation(item, person, reservationDate, expirationDate, status);
     }
 
