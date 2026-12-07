@@ -3,11 +3,9 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * The front desk of the lending system. It handles reserving, borrowing,
- * returning, and finding overdue loans.
- *
- * <p>Each request is checked before anything changes. If a check fails,
- * an exception is thrown and nothing is changed.
+ * The front desk of the lending system. It reserves items, lends them out, takes them back,
+ * and finds loans that are overdue. It works on the lists of items, people, loans and
+ * reservations it is given, and checks each request before it changes anything.
  */
 public class LendingService {
     private final List<Item> items;
@@ -16,13 +14,12 @@ public class LendingService {
     private final List<Reservation> reservations;
 
     /**
-     * Creates the front desk using the lists the program already keeps.
-     *
-     * @param items        all equipment
-     * @param people       all registered people
-     * @param loans        all loan records
-     * @param reservations all reservation records
-     * @throws NullPointerException if any list is missing
+     * Creates the front desk using the program's four lists. The lists are shared, not copied.
+     * @param items must not be null
+     * @param people must not be null
+     * @param loans must not be null
+     * @param reservations must not be null
+     * @throws NullPointerException if any list is null
      */
     public LendingService(List<Item> items, List<Person> people,
                           List<Loan> loans, List<Reservation> reservations) {
@@ -33,15 +30,15 @@ public class LendingService {
     }
 
     /**
-     * Reserves an available item for a person.
-     *
-     * @param itemId          the ID of the item to reserve
-     * @param personId        the ID of the person reserving it
-     * @param reservationDate the day the reservation starts
-     * @param expirationDate  the last day the reservation is valid
-     * @return the new reservation
-     * @throws IllegalArgumentException if the item or person is not found, or the dates are invalid
-     * @throws IllegalStateException    if the item is borrowed, or already reserved
+     * Reserves an available item for a person so no one else can borrow it.
+     * @param itemId must not be blank and must match an existing item
+     * @param personId must not be blank and must match an existing person
+     * @param reservationDate must not be null
+     * @param expirationDate must not be null or before reservationDate
+     * @throws NullPointerException if reservationDate or expirationDate is null
+     * @throws IllegalArgumentException if an id is blank or not found, or expirationDate is before reservationDate
+     * @throws IllegalStateException if the item is already borrowed or reserved
+     * @return the new reservation, with status ACTIVE (the item becomes RESERVED)
      */
     public Reservation reserve(String itemId, String personId,
                                LocalDate reservationDate, LocalDate expirationDate) {
@@ -65,17 +62,17 @@ public class LendingService {
     }
 
     /**
-     * Lets a person borrow an item. If the item is reserved, only the person
-     * who reserved it can borrow it, and their reservation is marked as fulfilled.
-     *
-     * @param itemId   the ID of the item to borrow
-     * @param personId the ID of the person borrowing it
-     * @param loanDate the day the item is borrowed
-     * @param dueDate  the day it must be back (must be after the loan date)
-     * @return the new loan
-     * @throws IllegalArgumentException if the item or person is not found, the dates are
-     *                                  invalid, or the loan date is outside the reservation period
-     * @throws IllegalStateException    if the item is already borrowed, or reserved for someone else
+     * Lets a person borrow an item. If the item is reserved, only the person who reserved it can
+     * borrow it, and that reservation is marked FULFILLED. Nothing changes if a check fails.
+     * @param itemId must not be blank and must match an existing item
+     * @param personId must not be blank and must match an existing person
+     * @param loanDate must not be null, and must be inside the reservation dates if the item was reserved
+     * @param dueDate must not be null and must be after loanDate
+     * @throws NullPointerException if loanDate or dueDate is null
+     * @throws IllegalArgumentException if an id is blank or not found, dueDate is not after loanDate,
+     * or loanDate is outside the reservation dates
+     * @throws IllegalStateException if the item is already borrowed or is reserved for someone else
+     * @return the new loan (the item becomes ON_LOAN)
      */
     public Loan checkOut(String itemId, String personId, LocalDate loanDate, LocalDate dueDate) {
         Item item = requireItem(itemId);
@@ -107,13 +104,13 @@ public class LendingService {
     }
 
     /**
-     * Takes an item back and ends its loan.
-     *
-     * @param itemId     the ID of the item being returned
-     * @param returnDate the day it is returned (cannot be before the loan date)
-     * @return the loan that was ended
-     * @throws IllegalArgumentException if the item is not found, or the return date is invalid
-     * @throws IllegalStateException    if the item is not on loan (for example, returned twice)
+     * Takes an item back and ends its open loan.
+     * @param itemId must not be blank and must match an existing item
+     * @param returnDate must not be null or before the loan date
+     * @throws NullPointerException if returnDate is null
+     * @throws IllegalArgumentException if itemId is blank or not found, or returnDate is before the loan date
+     * @throws IllegalStateException if the item is not on loan (for example, it was already returned)
+     * @return the loan that was ended (the item becomes AVAILABLE)
      */
     public Loan returnItem(String itemId, LocalDate returnDate) {
         Item item = requireItem(itemId);
@@ -129,17 +126,23 @@ public class LendingService {
     }
 
     /**
-     * Finds loans that are late.
-     *
-     * @param today the date to check against
-     * @return all open loans whose due date is before today (due today is not late yet)
-     * @throws NullPointerException if the date is missing
+     * Finds loans that have not been returned and are past their due date.
+     * A loan due today is not overdue yet.
+     * @param today must not be null
+     * @throws NullPointerException if today is null
+     * @return a new list of overdue loans, empty if there are none
      */
     public List<Loan> overdueLoans(LocalDate today) {
         Objects.requireNonNull(today, "Date cannot be null.");
         return loans.stream().filter(loan -> loan.isOverdue(today)).toList();
     }
 
+    /**
+     * Finds an item by id, ignoring capital letters and extra spaces.
+     * @param id must not be blank
+     * @throws IllegalArgumentException if id is blank or no item has that id
+     * @return the matching item
+     */
     private Item requireItem(String id) {
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("Equipment ID cannot be blank.");
@@ -152,6 +155,12 @@ public class LendingService {
         throw new IllegalArgumentException("Equipment not found");
     }
 
+    /**
+     * Finds a person by id, ignoring capital letters and extra spaces.
+     * @param id must not be blank
+     * @throws IllegalArgumentException if id is blank or no person has that id
+     * @return the matching person
+     */
     private Person requirePerson(String id) {
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("Person ID cannot be blank.");
@@ -164,6 +173,11 @@ public class LendingService {
         throw new IllegalArgumentException("Person not found");
     }
 
+    /**
+     * Finds the open (not returned) loan on an item.
+     * @param item the item to look up
+     * @return the open loan, or null if the item is not on loan
+     */
     private Loan findActiveLoan(Item item) {
         for (Loan loan : loans) {
             if (loan.getItem() == item && loan.isActive()) {
@@ -173,6 +187,12 @@ public class LendingService {
         return null;
     }
 
+    /**
+     * Finds the ACTIVE reservation a person has on an item.
+     * @param item the item to look up
+     * @param person the person who may have reserved it
+     * @return the active reservation, or null if there is none
+     */
     private Reservation findActiveReservation(Item item, Person person) {
         for (Reservation reservation : reservations) {
             if (reservation.getItem() == item
