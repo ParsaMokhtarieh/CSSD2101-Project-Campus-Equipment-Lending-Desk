@@ -7,10 +7,6 @@ import java.util.Objects;
  * of what happened to it.
  */
 public class Reservation {
-
-    /**
-     * What has happened to the reservation so far.
-     */
     public enum Status {
         ACTIVE,
         CANCELLED,
